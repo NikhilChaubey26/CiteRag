@@ -1,0 +1,27 @@
+[
+  {
+    "question": "What are the limitations of MapReduce?",
+    "expected_page": 1,
+    "expected_answer_contains": "latency"
+  },
+  {
+    "question": "How does MapReduce handle fault tolerance?",
+    "expected_page": 2,
+    "expected_answer_contains": "node"
+  },
+  {
+    "question": "What is the role of the Map phase?",
+    "expected_page": 1,
+    "expected_answer_contains": "key"
+  },
+  {
+    "question": "What is the role of the Reduce phase?",
+    "expected_page": 1,
+    "expected_answer_contains": "aggregate"
+  },
+  {
+    "question": "What is the capital of Mars according to the document?",
+    "expected_page": null,
+    "expected_answer_contains": "could not find"
+  }
+]

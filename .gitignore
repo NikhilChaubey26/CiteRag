@@ -1,0 +1,18 @@
+# Secret API keys and database URLs
+.env
+backend/.env
+
+# Python virtual environment & cache
+venv/
+backend/venv/
+__pycache__/
+*.pyc
+
+# Node / React frontend dependencies & builds
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# OS files
+.DS_Store
+Thumbs.db
