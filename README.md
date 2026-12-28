@@ -1,4 +1,4 @@
-&lt;div align=&quot;center&quot;&gt;
+
 
 # CiteRAG
 
@@ -15,7 +15,7 @@
 
 [Features](#-features) • [Architecture](#-architecture) • [How Hybrid Search Works](#-how-hybrid-search-works) • [Quick Start](#-quick-start) • [Evaluation Harness](#-evaluation-harness)
 
-&lt;/div&gt;
+
 
 ## Overview
 
