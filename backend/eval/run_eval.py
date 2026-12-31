@@ -3,19 +3,24 @@ import os
 import time
 from pathlib import Path
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from openai import OpenAI
 
 from app.search import embed_query, vector_search, hybrid_search
 from app.generator import answer_question
 
 load_dotenv()
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
+
+client = OpenAI(
+    base_url="https://api.groq.com/openai/v1",
+    api_key=GROQ_API_KEY,
+)
 
 
 def judge_groundedness(question: str, answer: str, sources: list[dict]) -> int:
-    """Ask Gemini to score 1-5 whether the answer is strictly grounded in sources."""
+    """Ask Groq to score 1-5 whether the answer is strictly grounded in sources."""
     context = "\n\n".join(
         f"[Page {s['page_number']}]: {s['snippet']}" for s in sources
     )
@@ -30,12 +35,13 @@ Answer: {answer}
 
 Reply with ONLY a single integer from 1 to 5."""
 
-    resp = client.models.generate_content(
+    resp = client.chat.completions.create(
         model=LLM_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=0.0),
+        temperature=0.0,
+        messages=[{"role": "user", "content": prompt}],
     )
-    digits = [ch for ch in resp.text.strip() if ch.isdigit()]
+    text = (resp.choices[0].message.content or "").strip()
+    digits = [ch for ch in text if ch.isdigit()]
     return int(digits[0]) if digits else 3
 
 
@@ -54,7 +60,6 @@ def run_evaluation(test_file: str = "eval/test_set.json"):
         q = item["question"]
         exp_page = item["expected_page"]
 
-        # 1. Compare Vector-Only vs Hybrid Recall@5 (for answerable questions)
         if exp_page is not None:
             q_vec = embed_query(q)
             v_pages = [r["page_number"] for r in vector_search(q_vec, limit=5)]
@@ -64,13 +69,11 @@ def run_evaluation(test_file: str = "eval/test_set.json"):
             if exp_page in h_pages:
                 hybrid_hits += 1
 
-        # 2. Full RAG generation + latency
         start = time.perf_counter()
         result = answer_question(q, top_k=5)
         elapsed_ms = (time.perf_counter() - start) * 1000
         latencies.append(elapsed_ms)
 
-        # 3. Groundedness check
         g_score = judge_groundedness(q, result["answer"], result["sources"])
         grounded_scores.append(g_score)
 

@@ -1,23 +1,23 @@
 [
   {
-    "question": "What are the limitations of MapReduce?",
-    "expected_page": 1,
-    "expected_answer_contains": "latency"
+    "question": "What are the two different ways humans explain events and phenomena?",
+    "expected_page": 17,
+    "expected_answer_contains": "faith-based"
   },
   {
-    "question": "How does MapReduce handle fault tolerance?",
-    "expected_page": 2,
-    "expected_answer_contains": "node"
+    "question": "When and where was Charles Robert Darwin born?",
+    "expected_page": 47,
+    "expected_answer_contains": "Shrewsbury"
   },
   {
-    "question": "What is the role of the Map phase?",
-    "expected_page": 1,
-    "expected_answer_contains": "key"
+    "question": "What is genetic drift?",
+    "expected_page": 63,
+    "expected_answer_contains": "allele frequencies"
   },
   {
-    "question": "What is the role of the Reduce phase?",
-    "expected_page": 1,
-    "expected_answer_contains": "aggregate"
+    "question": "Who announced the discovery of cosmic microwave background radiation in 1965?",
+    "expected_page": 74,
+    "expected_answer_contains": "Penzias"
   },
   {
     "question": "What is the capital of Mars according to the document?",

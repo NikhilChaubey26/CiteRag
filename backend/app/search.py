@@ -1,35 +1,54 @@
-import os 
+import os
+import requests
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
 from app.db import get_connection
 
 load_dotenv()
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001")
+JINA_API_KEY = os.getenv("JINA_API_KEY")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "jina-embeddings-v5-text-small")
 EMBED_DIM = int(os.getenv("EMBED_DIM", "768"))
 
-client = genai.Client(api_key= GEMINI_API_KEY)
+JINA_URL = "https://api.jina.ai/v1/embeddings"
 
-def embed_query(query:str) -> str:
-    # embed a user query anf format it as a pgvector literal string
-    response = client.models.embed_content(
-        model = EMBED_MODEL,
-        contents = query,
-        config = types.EmbedContentConfig(
-            task_type = "RETRIEVAL_QUERY",
-            output_dimensionality= EMBED_DIM,
-        ),
+
+def embed_query(query: str) -> str:
+    """Generate query embedding using Jina and format it for pgvector."""
+    if not JINA_API_KEY:
+        raise ValueError("JINA_API_KEY is not set in your environment / .env file.")
+
+    headers = {
+        "Authorization": f"Bearer {JINA_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    payload = {
+        "model": EMBED_MODEL,
+        "task": "retrieval.query",
+        "dimensions": EMBED_DIM,
+        "input": [query],
+    }
+
+    response = requests.post(
+        JINA_URL,
+        headers=headers,
+        json=payload,
+        timeout=60,
     )
-    vec = response.embeddings[0].values
+    response.raise_for_status()
+
+    vec = response.json()["data"][0]["embedding"]
+
+    if len(vec) != EMBED_DIM:
+        raise ValueError(f"Expected {EMBED_DIM} dimensions, got {len(vec)}")
+
     return "[" + ",".join(f"{v:.6f}" for v in vec) + "]"
 
 
-def vector_search(query_vec: str, limit: int = 10)->list[dict]:
-    # semantic seearch using pgvector consine distance(<=>).
-    with get_connection()as conn:
+def vector_search(query_vec: str, limit: int = 10) -> list[dict]:
+    """Semantic search using pgvector cosine distance."""
+    with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -49,7 +68,7 @@ def vector_search(query_vec: str, limit: int = 10)->list[dict]:
 
 
 def keyword_search(query: str, limit: int = 10) -> list[dict]:
-    """Full-text keyword search using PostgreSQL tsvector + GIN index."""
+    """Full-text keyword search using PostgreSQL."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -76,11 +95,9 @@ def hybrid_search(
     candidate_limit: int = 10,
     rrf_k: int = 60,
 ) -> list[dict]:
-    """
-    Combine vector search and keyword search using Reciprocal Rank Fusion (RRF).
-    Returns the top_k most relevant unique chunks with citation metadata and scores.
-    """
+    """Combine vector search and keyword search using RRF."""
     query_vec = embed_query(query)
+
     vec_results = vector_search(query_vec, limit=candidate_limit)
     kw_results = keyword_search(query, limit=candidate_limit)
 
@@ -114,7 +131,11 @@ def hybrid_search(
         else:
             docs[doc_id]["keyword_rank"] = rank
 
-    ranked_ids = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)[:top_k]
+    ranked_ids = sorted(
+        scores.keys(),
+        key=lambda x: scores[x],
+        reverse=True,
+    )[:top_k]
 
     results = []
     for doc_id in ranked_ids:
@@ -135,6 +156,8 @@ if __name__ == "__main__":
         for i, h in enumerate(hits, start=1):
             print(
                 f"{i}. [{h['filename']}, Page {h['page_number']}] "
-                f"RRF={h['rrf_score']} (vec_rank={h['vector_rank']}, kw_rank={h['keyword_rank']})"
+                f"RRF={h['rrf_score']} "
+                f"(vec_rank={h['vector_rank']}, "
+                f"kw_rank={h['keyword_rank']})"
             )
             print(f"   {h['chunk_text'][:180]}...\n")

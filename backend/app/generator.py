@@ -1,17 +1,22 @@
 import os
 import time
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from openai import OpenAI
 
 from app.search import hybrid_search
 
 load_dotenv()
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
 
-client = genai.Client(api_key=GEMINI_API_KEY)
+if not GROQ_API_KEY:
+    raise ValueError("GROQ_API_KEY is not set in your environment / .env file.")
+
+client = OpenAI(
+    base_url="https://api.groq.com/openai/v1",
+    api_key=GROQ_API_KEY,
+)
 
 SYSTEM_PROMPT = """You are a strict, accurate document Q&A assistant.
 Follow these rules strictly:
@@ -51,15 +56,16 @@ def answer_question(query: str, top_k: int = 5) -> dict:
     context_text = build_context(chunks)
     user_prompt = f"Context:\n{context_text}\n\nQuestion: {query}\n\nAnswer:"
 
-    response = client.models.generate_content(
+    response = client.chat.completions.create(
         model=LLM_MODEL,
-        contents=user_prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            temperature=0.1,
-        ),
+        temperature=0.1,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
     )
 
+    answer_text = (response.choices[0].message.content or "").strip()
     latency_ms = round((time.perf_counter() - start_time) * 1000, 1)
 
     sources = [
@@ -75,7 +81,7 @@ def answer_question(query: str, top_k: int = 5) -> dict:
     ]
 
     return {
-        "answer": response.text.strip(),
+        "answer": answer_text,
         "sources": sources,
         "latency_ms": latency_ms,
     }
