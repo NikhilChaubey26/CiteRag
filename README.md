@@ -10,6 +10,8 @@
 ![Jina AI](https://img.shields.io/badge/Jina_AI-009191?logoColor=white)
 ![Deployed on Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)
 
+**Live Demo:** [https://cite-rag-chi.vercel.app/](https://cite-rag-chi.vercel.app/)
+
 *Ask questions over your PDFs and get grounded answers backed by exact source passages and top-5 Reciprocal Rank Fusion (RRF) scores.*
 
 [Features](#features) • [Architecture](#architecture) • [How Hybrid Search Works](#how-hybrid-search-works) • [Quick Start](#quick-start) • [Evaluation Harness](#evaluation-harness)
