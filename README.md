@@ -1,34 +1,31 @@
-
-
 # CiteRAG
 
 **Hybrid-Search Retrieval-Augmented Generation (RAG) Assistant with Verifiable Inline Citations**
 
-[Python](https://www.google.com/search?q=https%3A%2F%2Fwww.python.org%2F)
-[FastAPI](https://www.google.com/search?q=https%3A%2F%2Ffastapi.tiangolo.com%2F)
-[PostgreSQL](https://www.google.com/search?q=https%3A%2F%2Fsupabase.com%2F)
-[React](https://www.google.com/search?q=https%3A%2F%2Freact.dev%2F)
-[Gemini API](https://www.google.com/search?q=https%3A%2F%2Fai.google.dev%2F)
-[Deployed on Render](https://www.google.com/search?q=https%3A%2F%2Frender.com%2F)
+[Python](https://www.python.org/)
+[FastAPI](https://fastapi.tiangolo.com/)
+[PostgreSQL](https://supabase.com/)
+[React](https://react.dev/)
+[Groq](https://groq.com/)
+[Jina AI](https://jina.ai/)
+[Deployed on Render](https://render.com/)
 
 *Ask questions over your PDFs and get grounded answers backed by exact source passages and top-5 Reciprocal Rank Fusion (RRF) scores.*
 
 [Features](#-features) • [Architecture](#-architecture) • [How Hybrid Search Works](#-how-hybrid-search-works) • [Quick Start](#-quick-start) • [Evaluation Harness](#-evaluation-harness)
 
-
-
 ## Overview
 
 Standard vector-only RAG pipelines often miss exact terms like acronyms, error codes, or specific identifiers, while keyword-only search struggles with paraphrased questions.
 
-**CiteRAG** combines **semantic vector search** (`pgvector`) and **full-text keyword search** (`tsvector`) inside Supabase PostgreSQL, merges the ranked lists using **Reciprocal Rank Fusion (RRF, $k=60$)**, and passes the top passages to the **Gemini API**. Every response is returned through a React interface with **inline source citations** and the **top-5 RRF retrieval scores**, alongside an automated evaluation harness to track retrieval quality, groundedness, and latency.
+**CiteRAG** combines **semantic vector search** (`pgvector` with 768-dim **Jina AI** embeddings) and **full-text keyword search** (`tsvector`) inside Supabase PostgreSQL, merges the ranked lists using **Reciprocal Rank Fusion (RRF, $k=60$)**, and passes the top passages to **Groq** (`openai/gpt-oss-20b`). Every response is returned through a React interface with **inline source citations** and the **top-5 RRF retrieval scores**, alongside an automated evaluation harness to track retrieval quality, groundedness, and latency.
 
 ## Features
 
-- **PDF Ingestion Pipeline:** Extracts and chunks PDF documents with PyMuPDF, storing text chunks, metadata, and embeddings in PostgreSQL.
+- **PDF Ingestion Pipeline:** Extracts and chunks PDF documents with PyMuPDF, generating 768-dimension embeddings via Jina AI (`jina-embeddings-v5-text-small`) and storing text chunks, metadata, and vectors in Supabase PostgreSQL.
 - **Hybrid Retrieval:** Runs dense semantic search (`pgvector`) and sparse full-text search (`tsvector`) in parallel over the same database.
 - **Reciprocal Rank Fusion (RRF):** Combines vector and keyword rankings (`k = 60`) for more resilient top-$k$ passage selection.
-- **Verifiable Citations UI:** React frontend surfaces inline source citations and displays the top-5 RRF scores for each query.
+- **Verifiable Citations UI:** React frontend surfaces inline source citations (`[filename, Page X]`) and displays the top-5 RRF scores for each query.
 - **Automated Evaluation Harness:** Run `eval.run_eval` to measure **Recall@5**, **groundedness**, and **end-to-end latency** as you iterate on chunking or retrieval.
 
 ## Architecture
@@ -51,54 +48,24 @@ flowchart LR
         FTS["tsvector<br/>(Full-Text Search)"]
     end
 
-    LLM["Gemini API"]
+    JINA["Jina AI API<br/>(768-dim Embeddings)"]
+    GROQ["Groq API<br/>(openai/gpt-oss-20b)"]
 
     UI -->|"Upload PDF"| ING
-    ING -->|"Embeddings & Metadata"| VEC
-    ING -->|"Text Chunks"| FTS
+    ING -->|"Generate Embeddings"| JINA
+    JINA -->|"768-dim Vectors"| VEC
+    ING -->|"Text Chunks & Metadata"| FTS
 
     UI -->|"User Query"| RET
+    RET -->|"Query Embedding"| JINA
     RET --> VEC
     RET --> FTS
     VEC -->|"Vector Ranks"| RET
     FTS -->|"Keyword Ranks"| RET
     RET -->|"Top-5 Fused Chunks"| GEN
-    GEN -->|"Context + Prompt"| LLM
-    LLM -->|"Grounded Answer"| UI
+    GEN -->|"Context + Prompt"| GROQ
+    GROQ -->|"Grounded Answer"| UI
     EVAL -.->|"Recall@5, Groundedness, Latency"| RET
-```
-
-## How Hybrid Search Works
-
-1. **Query Execution:** When a question arrives, CiteRAG queries both `pgvector` (semantic similarity) and `tsvector` (PostgreSQL full-text search).
-2. **Rank Fusion:** The two ranked candidate lists are merged using **Reciprocal Rank Fusion** with smoothing constant $k = 60$:
-
-$$\text{RRF}(d) = \sum_{r \in \{\text{vector},\, \text{fts}\}} \frac{1}{k + \text{rank}_r(d)}$$
-
-3. **Grounded Generation:** The top-5 fused passages and their source metadata are passed to the Gemini API to generate an answer with inline citations.
-
-```mermaid
-sequenceDiagram
-    actor User
-    participant React as React UI
-    participant API as FastAPI
-    participant DB as Supabase (pgvector + tsvector)
-    participant Gemini as Gemini API
-
-    User->>React: Submit question
-    React->>API: POST /query
-    par Semantic Search
-        API->>DB: Vector similarity (pgvector)
-    and Keyword Search
-        API->>DB: Full-text search (tsvector)
-    end
-    DB-->>API: Ranked passage lists
-    API->>API: Fuse rankings via RRF (k=60)
-    API->>Gemini: Prompt with top-5 chunks
-    Gemini-->>API: Grounded answer with citations
-    API-->>React: Answer + inline sources + top-5 RRF scores
-    React-->>User: Render cited response
-```
 
 ## Tech Stack
 
