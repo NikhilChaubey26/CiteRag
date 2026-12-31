@@ -2,17 +2,17 @@
 
 **Hybrid-Search Retrieval-Augmented Generation (RAG) Assistant with Verifiable Inline Citations**
 
-[Python](https://www.python.org/)
-[FastAPI](https://fastapi.tiangolo.com/)
-[PostgreSQL](https://supabase.com/)
-[React](https://react.dev/)
-[Groq](https://groq.com/)
-[Jina AI](https://jina.ai/)
-[Deployed on Render](https://render.com/)
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Supabase_PostgreSQL-3ECF8E?logo=supabase&logoColor=white)
+![React](https://img.shields.io/badge/React-61DAFB?logo=react&logoColor=black)
+![Groq](https://img.shields.io/badge/Groq-F55036?logoColor=white)
+![Jina AI](https://img.shields.io/badge/Jina_AI-009191?logoColor=white)
+![Deployed on Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)
 
 *Ask questions over your PDFs and get grounded answers backed by exact source passages and top-5 Reciprocal Rank Fusion (RRF) scores.*
 
-[Features](#-features) • [Architecture](#-architecture) • [How Hybrid Search Works](#-how-hybrid-search-works) • [Quick Start](#-quick-start) • [Evaluation Harness](#-evaluation-harness)
+[Features](#features) • [Architecture](#architecture) • [How Hybrid Search Works](#how-hybrid-search-works) • [Quick Start](#quick-start) • [Evaluation Harness](#evaluation-harness)
 
 ## Overview
 
@@ -66,6 +66,42 @@ flowchart LR
     GEN -->|"Context + Prompt"| GROQ
     GROQ -->|"Grounded Answer"| UI
     EVAL -.->|"Recall@5, Groundedness, Latency"| RET
+```
+
+## How Hybrid Search Works
+
+1. **Query Execution:** When a question arrives, CiteRAG embeds the query using Jina AI (`jina-embeddings-v5-text-small`, 768 dimensions) and queries both `pgvector` (semantic similarity) and `tsvector` (PostgreSQL full-text search).
+2. **Rank Fusion:** The two ranked candidate lists are merged using **Reciprocal Rank Fusion** with smoothing constant $k = 60$:
+
+$$\text{RRF}(d) = \sum_{r \in \{\text{vector},\, \text{fts}\}} \frac{1}{k + \text{rank}_r(d)}$$
+
+3. **Grounded Generation:** The top-5 fused passages and their source metadata are passed to Groq (`openai/gpt-oss-20b` via the OpenAI-compatible SDK) to generate an answer with inline citations.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant React as React UI
+    participant API as FastAPI
+    participant Jina as Jina AI API
+    participant DB as Supabase (pgvector + tsvector)
+    participant Groq as Groq API
+
+    User->>React: Submit question
+    React->>API: POST /ask
+    API->>Jina: Embed query (768-dim)
+    Jina-->>API: Query vector
+    par Semantic Search
+        API->>DB: Vector similarity (pgvector)
+    and Keyword Search
+        API->>DB: Full-text search (tsvector)
+    end
+    DB-->>API: Ranked passage lists
+    API->>API: Fuse rankings via RRF (k=60)
+    API->>Groq: Prompt with top-5 chunks
+    Groq-->>API: Grounded answer with citations
+    API-->>React: Answer + inline sources + top-5 RRF scores
+    React-->>User: Render cited response
+```
 
 ## Tech Stack
 
@@ -74,7 +110,9 @@ flowchart LR
 | **Frontend** | React |
 | **Backend** | Python, FastAPI, PyMuPDF |
 | **Database & Search** | Supabase PostgreSQL (`pgvector`, `tsvector`) |
-| **LLM & Retrieval** | Google Gemini API, Reciprocal Rank Fusion (`k=60`) |
+| **LLM** | Groq (`openai/gpt-oss-20b` via OpenAI SDK) |
+| **Embeddings** | Jina AI (`jina-embeddings-v5-text-small`, 768-dim) |
+| **Retrieval** | Reciprocal Rank Fusion (`k=60`) |
 | **Evaluation** | Custom Python harness (`eval.run_eval`) |
 | **Deployment** | Render, Git & GitHub |
 
@@ -83,28 +121,36 @@ flowchart LR
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/NikhilChaubey26/<your-citerag-repo>.git
-cd <your-citerag-repo>
+git clone https://github.com/NikhilChaubey26/CiteRag.git
+cd CiteRag
 ```
 
 ### 2. Configure environment variables
 
-Create a `.env` file in the backend directory with your Supabase and Gemini credentials:
+Create a `.env` file in the `backend/` directory:
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key
+GROQ_API_KEY=your_groq_api_key
+JINA_API_KEY=your_jina_api_key
+EMBED_MODEL=jina-embeddings-v5-text-small
+EMBED_DIM=768
+LLM_MODEL=openai/gpt-oss-20b
 DATABASE_URL=your_supabase_postgres_connection_string
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_KEY=your_supabase_key
 ```
 
 ### 3. Run the backend
 
 ```bash
+cd backend
 python -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --reload
+
+# Ingest PDFs from backend/sample_docs/ into Supabase
+python -m app.ingest
+
+# Start the FastAPI server
+uvicorn app.main:app --reload
 ```
 
 ### 4. Run the frontend
@@ -115,13 +161,12 @@ npm install
 npm run dev
 ```
 
-*(Update the folder names, entry-point module, or environment variable keys above if your repository uses slightly different names.)*
-
 ## Evaluation Harness
 
 CiteRAG ships with an automated evaluation script to measure retrieval and response quality consistently across changes:
 
 ```bash
+cd backend
 python -m eval.run_eval
 ```
 
@@ -133,8 +178,8 @@ python -m eval.run_eval
 
 ## Author
 
-**Nikhil Chaubey**
+**Nikhil Chaubey**  
 Final-year B.Tech Computer Science & Engineering, Lovely Professional University (2027)
 
-[](https://github.com/NikhilChaubey26)
-[](https://linkedin.com/in/nikhilchaubey26)
+- [GitHub](https://github.com/NikhilChaubey26)
+- [LinkedIn](https://linkedin.com/in/nikhilchaubey26)
